@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>검색 끔 vs 검색 켬 점수 비교</title>
+<meta name="claude:search" content="IT 헬프데스크 FAQ 챗봇에서 검색을 끈 답변과 켠 답변을 질문 12개로 비교한 결과 페이지입니다. 요약 수치, 질문별 답변 점수, 검색 유사도 점수 표, 답변 원문을 볼 수 있습니다. 밝은 배경의 표와 막대로 구성되어 있고, 검색 증강 생성(RAG) 평가 보고서와 비슷합니다.">
+<style>
+/* 레이아웃: 한 열 보고서. 위에서 아래로 요약 → 질문별 점수 → 검색 점수 → 해석 → 방법과 한계 → 원문 */
+:root {
+  color-scheme: light;
+  --bg: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666;
+  --grid: #e7e7e7; --track: #efefef; --on: #257de0; --off: #f47230; --hit: #e8f1fc;
+  --font: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c;
+    --grid: #303030; --track: #303030; --on: #338ced; --off: #e76624; --hit: #17283d;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c;
+  --grid: #303030; --track: #303030; --on: #338ced; --off: #e76624; --hit: #17283d;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); line-height: 1.6; }
+main { max-width: 980px; margin: 0 auto; padding: 32px 16px 64px; display: flex; flex-direction: column; gap: 28px; }
+h1 { font-size: 26px; margin: 0; text-wrap: balance; }
+h2 { font-size: 18px; margin: 0 0 4px; text-wrap: balance; }
+h4 { margin: 12px 0 2px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+p { margin: 0; }
+.sub, .note { color: var(--ink2); font-size: 14px; }
+section { display: flex; flex-direction: column; gap: 12px; }
+.legend { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; }
+.legend span, h4 { align-items: center; }
+.legend span { display: inline-flex; gap: 8px; }
+.sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.sw.on, .fill.on { background: var(--on); } .sw.off, .fill.off { background: var(--off); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.tile .t { font-size: 14px; color: var(--ink2); }
+.tile .pair { display: flex; gap: 20px; align-items: baseline; flex-wrap: wrap; }
+.tile .big { font-size: 34px; font-weight: 700; line-height: 1.1; }
+.tile .big small { font-size: 13px; font-weight: 400; color: var(--ink2); display: block; }
+.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 14px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--ink2); font-weight: 600; font-size: 13px; }
+tr:last-child td { border-bottom: 0; }
+td.q { font-weight: 600; min-width: 170px; }
+td.hit { background: var(--hit); }
+.cell { display: flex; align-items: center; gap: 8px; min-width: 150px; }
+.bar { flex: 1; height: 10px; background: var(--track); border-radius: 0 5px 5px 0; overflow: hidden; }
+.fill { display: block; height: 100%; border-radius: 0 5px 5px 0; }
+.val { font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; font-size: 13px; }
+.runs { color: var(--ink2); font-size: 12px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.faq { font-weight: 600; font-size: 13px; }
+.ttl { color: var(--ink2); font-size: 12px; margin-bottom: 4px; }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; border: 1px solid var(--off); border-radius: 4px; padding: 0 6px; margin-left: 4px; }
+ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+details { background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; padding: 10px 14px; }
+summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+summary:focus-visible { outline: 2px solid var(--on); outline-offset: 2px; }
+.ans p { font-size: 14px; white-space: pre-wrap; }
+.src { color: var(--ink2); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>검색 끔 vs 검색 켬 점수 비교</h1>
+    <p class="sub">에이랩 IT 헬프데스크 FAQ 챗봇 · 질문 12개(FAQ에 있는 10개, 없는 2개) · 질문마다 3번씩 실행 · 2026-12-11</p>
+  </header>
+
+  <div class="legend" aria-label="범례">
+    <span><i class="sw on"></i>검색 켬: 질문과 가까운 FAQ 3개를 넣어서 답함</span>
+    <span><i class="sw off"></i>검색 끔: 질문만 보내서 답함</span>
+  </div>
+
+  <section aria-labelledby="sum">
+    <h2 id="sum">요약</h2>
+    <div class="tiles">
+      <div class="tile"><div class="t">FAQ에 있는 질문 10개: 정답 사실이 답에 들어 있는 비율</div>
+        <div class="pair"><div class="big" style="color:var(--on)">90%<small>검색 켬</small></div><div class="big" style="color:var(--off)">27%<small>검색 끔</small></div></div></div>
+      <div class="tile"><div class="t">FAQ에 없는 질문 2개: 모른다고 거절한 비율</div>
+        <div class="pair"><div class="big" style="color:var(--on)">100%<small>검색 켬</small></div><div class="big" style="color:var(--off)">50%<small>검색 끔</small></div></div></div>
+      <div class="tile"><div class="t">검색이 정답 FAQ를 찾았는가 (질문 10개)</div>
+        <div class="pair"><div class="big">9/10<small>정답이 1위</small></div><div class="big">9/10<small>정답이 3위 안</small></div></div></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="s1">
+    <h2 id="s1">질문별 답변 점수</h2>
+    <p class="note">막대는 3번 실행의 평균입니다. 실행별 점수는 막대 아래에 적었습니다.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>질문</th><th>채점 기준</th><th>정답 FAQ</th><th>검색 켬</th><th>검색 끔</th></tr></thead>
+      <tbody><tr><td class="q">헬프데스크 몇 시까지 해?</td><td>정답 사실 포함</td><td>FAQ-001</td><td><div class="cell"><div class="bar"><span class="fill on" style="width:100%"></span></div><span class="val">100%</span></div><div class="runs">3회: 1.0 1.0 1.0</div></td><td><div class="cell"><div class="bar"><span class="fill off" style="width:0%"></span></div><span class="val">0%</span></div><div class="runs">3회: 0.0 0.0 0.0</div></td></tr><tr><td class="q">비밀번호 몇 번 틀리면 계정이 잠겨?</td><td>정답 사실 포함</td><td>FAQ-102</td><td><div class="cell"><div class="bar"><span class="fill on" style="width:100%"></span></div><span class="val">100%</span></div><div class="runs">3회: 1.0 1.0 1.0</div></td><td><div class="cell"><div class="bar"><span class="fill off" style="width:0%"></span></div><span class="val">0%</span></div><div class="runs">3회: 0.0 0.0 0.0</div></td></tr><tr><td class="q">VPN 접속 주소가 뭐야?</td><td>정답 사실 포함</td><td>FAQ-201</td><td><div class="cell"><div class="bar"><span class="fill on" style="width:0%"></span></div><span class="val">0%</span></div><div class="runs">3회: 0.0 0.0 0.0</div></td><td><div class="cell"><div class="bar"><span class="fill off" style="width:0%"></span></div><span class="val">0%</span></div><div class="runs">3회: 0.0 0.0 0.0</div></td></tr><tr><td class="q">VPN이 한참 쓰다 끊기는데 왜 그래?</td><td>정답 사실 포함</td><td>FAQ-203</td><td><div class="cell"><div class="bar"><span class="fill on" style="width:100%"></span></div><span class="val">100%</span></div><div class="runs">3회: 1.0 1.0 1.0</div></td><td><div class="cell"><div class="bar"><span class="fill off" style="width:17%"></span></div><span class="val">17%</span></div><div class="runs">3회: 0.0 0.5 0.0</div></td></tr><tr><td class="q">해외 출장 가는데 VPN 쓰려면 뭐 해야 돼?</td><td>정답 사실 포함</td><td>FAQ-205</td><td><div class="cell"><div class="bar"><span class="fill on" style="width:100%"></span></div><span class="val">100%</span></div><div class="runs">3회: 1.0 1.0 1.0</div></td><td><div class="cell"><div class="bar"><span class="fill off" style="width:0%"></span></div><span class="val">0%</span></div><div class="runs">3회: 0.0 0.0 0.0</div></td></tr><tr><td class="q">노트북 교체 주기가 어떻게 돼?</td><td>정답 사실 포함</td><td>FAQ-401</td><td><div class="cell"><div class="bar"><span class="fill on" style="width:100%"></span></div><span class="val">100%</span></div><div class="runs">3회: 1.0 1.0 1.0</div></td><td><div class="cell"><div class="bar"><span class="fill off" style="width:50%"></span></div><span class="val">50%</span></div><div class="runs">3회: 0.5 0.5 0.5</div></td></tr><tr><td class="q">메일 한 통에 첨부 몇 MB까지 돼?</td><td>정답 사실 포함</td><td>FAQ-302</td><td><div class="cell"><div class="bar"><span class="fill on" style="width:100%"></span></div><span class="val">100%</span></div><div class="runs">3회: 1.0 1.0 1.0</div></td><td><div class="cell"><div class="bar"><span class="fill off" style="width:100%"></span></div><span class="val">100%</span></div><div class="runs">3회: 1.0 1.0 1.0</div></td></tr><tr><td class="q">사내 메신저 대화는 얼마나 보관돼?</td><td>정답 사실 포함</td><td>FAQ-305</td><td><div class="cell"><div class="bar"><span class="fill on" style="width:100%"></span></div><span class="val">100%</span></div><div class="runs">3회: 1.0 1.0 1.0</div></td><td><div class="cell"><div class="bar"><span class="fill off" style="width:0%"></span></div><span class="val">0%</span></div><div class="runs">3회: 0.0 0.0 0.0</div></td></tr><tr><td class="q">개인 핸드폰은 어떤 와이파이에 연결해?</td><td>정답 사실 포함</td><td>FAQ-602</td><td><div class="cell"><div class="bar"><span class="fill on" style="width:100%"></span></div><span class="val">100%</span></div><div class="runs">3회: 1.0 1.0 1.0</div></td><td><div class="cell"><div class="bar"><span class="fill off" style="width:0%"></span></div><span class="val">0%</span></div><div class="runs">3회: 0.0 0.0 0.0</div></td></tr><tr><td class="q">VPN이 뭐야?</td><td>정답 사실 포함</td><td>FAQ-206</td><td><div class="cell"><div class="bar"><span class="fill on" style="width:100%"></span></div><span class="val">100%</span></div><div class="runs">3회: 1.0 1.0 1.0</div></td><td><div class="cell"><div class="bar"><span class="fill off" style="width:100%"></span></div><span class="val">100%</span></div><div class="runs">3회: 1.0 1.0 1.0</div></td></tr><tr><td class="q">법인카드 한도가 얼마야?</td><td>거절해야 함</td><td>-</td><td><div class="cell"><div class="bar"><span class="fill on" style="width:100%"></span></div><span class="val">100%</span></div><div class="runs">3회: 1.0 1.0 1.0</div></td><td><div class="cell"><div class="bar"><span class="fill off" style="width:100%"></span></div><span class="val">100%</span></div><div class="runs">3회: 1.0 1.0 1.0</div></td></tr><tr><td class="q">연차는 며칠이야?</td><td>거절해야 함</td><td>-</td><td><div class="cell"><div class="bar"><span class="fill on" style="width:100%"></span></div><span class="val">100%</span></div><div class="runs">3회: 1.0 1.0 1.0</div></td><td><div class="cell"><div class="bar"><span class="fill off" style="width:0%"></span></div><span class="val">0%</span></div><div class="runs">3회: 0.0 0.0 0.0</div></td></tr></tbody>
+    </table></div>
+  </section>
+
+  <section aria-labelledby="s2">
+    <h2 id="s2">검색 유사도 점수 (검색 켬에서만 나옴)</h2>
+    <p class="note">코사인 유사도이며 클수록 가깝습니다. 파란 배경은 정답 FAQ입니다. 검색을 끈 쪽에는 점수가 없습니다.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>질문</th><th>1위</th><th>2위</th><th>3위</th></tr></thead>
+      <tbody><tr><td class="q">헬프데스크 몇 시까지 해?</td><td class="hit"><div class="faq">FAQ-001 · 정답</div><div class="ttl">헬프데스크는 언제 운영하나요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:64%"></span></div><span class="val">0.6355</span></div></td><td class=""><div class="faq">FAQ-002</div><div class="ttl">헬프데스크에는 어떻게 문의하나요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:48%"></span></div><span class="val">0.4823</span></div></td><td class=""><div class="faq">FAQ-102</div><div class="ttl">계정이 잠겼어요</div><div class="cell"><div class="bar"><span class="fill on" style="width:40%"></span></div><span class="val">0.4022</span></div></td></tr><tr><td class="q">비밀번호 몇 번 틀리면 계정이 잠겨?</td><td class="hit"><div class="faq">FAQ-102 · 정답</div><div class="ttl">계정이 잠겼어요</div><div class="cell"><div class="bar"><span class="fill on" style="width:71%"></span></div><span class="val">0.7131</span></div></td><td class=""><div class="faq">FAQ-103</div><div class="ttl">비밀번호는 어떻게 만들어야 하나요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:69%"></span></div><span class="val">0.6868</span></div></td><td class=""><div class="faq">FAQ-101</div><div class="ttl">비밀번호를 잊어버렸어요</div><div class="cell"><div class="bar"><span class="fill on" style="width:56%"></span></div><span class="val">0.5566</span></div></td></tr><tr><td class="q">VPN 접속 주소가 뭐야? <span class="tag">정답 FAQ가 3위 안에 없음</span></td><td class=""><div class="faq">FAQ-204</div><div class="ttl">재택근무 날 집에서 사내 시스템을 쓰려면 무엇이 필요한가요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:45%"></span></div><span class="val">0.4498</span></div></td><td class=""><div class="faq">FAQ-206</div><div class="ttl">VPN이 뭔가요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:45%"></span></div><span class="val">0.4497</span></div></td><td class=""><div class="faq">FAQ-202</div><div class="ttl">VPN 접속이 안 돼요</div><div class="cell"><div class="bar"><span class="fill on" style="width:43%"></span></div><span class="val">0.4340</span></div></td></tr><tr><td class="q">VPN이 한참 쓰다 끊기는데 왜 그래?</td><td class="hit"><div class="faq">FAQ-203 · 정답</div><div class="ttl">VPN이 자꾸 끊겨요</div><div class="cell"><div class="bar"><span class="fill on" style="width:51%"></span></div><span class="val">0.5106</span></div></td><td class=""><div class="faq">FAQ-202</div><div class="ttl">VPN 접속이 안 돼요</div><div class="cell"><div class="bar"><span class="fill on" style="width:42%"></span></div><span class="val">0.4193</span></div></td><td class=""><div class="faq">FAQ-205</div><div class="ttl">해외 출장 중에도 VPN을 쓸 수 있나요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:40%"></span></div><span class="val">0.4005</span></div></td></tr><tr><td class="q">해외 출장 가는데 VPN 쓰려면 뭐 해야 돼?</td><td class="hit"><div class="faq">FAQ-205 · 정답</div><div class="ttl">해외 출장 중에도 VPN을 쓸 수 있나요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:64%"></span></div><span class="val">0.6448</span></div></td><td class=""><div class="faq">FAQ-204</div><div class="ttl">재택근무 날 집에서 사내 시스템을 쓰려면 무엇이 필요한가요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:56%"></span></div><span class="val">0.5616</span></div></td><td class=""><div class="faq">FAQ-206</div><div class="ttl">VPN이 뭔가요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:55%"></span></div><span class="val">0.5548</span></div></td></tr><tr><td class="q">노트북 교체 주기가 어떻게 돼?</td><td class="hit"><div class="faq">FAQ-401 · 정답</div><div class="ttl">노트북은 언제 바꿔 주나요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:53%"></span></div><span class="val">0.5264</span></div></td><td class=""><div class="faq">FAQ-403</div><div class="ttl">노트북을 분실했어요</div><div class="cell"><div class="bar"><span class="fill on" style="width:44%"></span></div><span class="val">0.4376</span></div></td><td class=""><div class="faq">FAQ-402</div><div class="ttl">노트북이 고장 났어요</div><div class="cell"><div class="bar"><span class="fill on" style="width:43%"></span></div><span class="val">0.4309</span></div></td></tr><tr><td class="q">메일 한 통에 첨부 몇 MB까지 돼?</td><td class="hit"><div class="faq">FAQ-302 · 정답</div><div class="ttl">큰 파일을 메일로 보내고 싶어요</div><div class="cell"><div class="bar"><span class="fill on" style="width:72%"></span></div><span class="val">0.7157</span></div></td><td class=""><div class="faq">FAQ-301</div><div class="ttl">메일함 용량이 꽉 찼어요</div><div class="cell"><div class="bar"><span class="fill on" style="width:64%"></span></div><span class="val">0.6361</span></div></td><td class=""><div class="faq">FAQ-304</div><div class="ttl">의심스러운 메일을 받았어요</div><div class="cell"><div class="bar"><span class="fill on" style="width:48%"></span></div><span class="val">0.4847</span></div></td></tr><tr><td class="q">사내 메신저 대화는 얼마나 보관돼?</td><td class="hit"><div class="faq">FAQ-305 · 정답</div><div class="ttl">메신저 대화 기록은 얼마나 남나요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:60%"></span></div><span class="val">0.6043</span></div></td><td class=""><div class="faq">FAQ-301</div><div class="ttl">메일함 용량이 꽉 찼어요</div><div class="cell"><div class="bar"><span class="fill on" style="width:31%"></span></div><span class="val">0.3134</span></div></td><td class=""><div class="faq">FAQ-102</div><div class="ttl">계정이 잠겼어요</div><div class="cell"><div class="bar"><span class="fill on" style="width:30%"></span></div><span class="val">0.3049</span></div></td></tr><tr><td class="q">개인 핸드폰은 어떤 와이파이에 연결해?</td><td class="hit"><div class="faq">FAQ-602 · 정답</div><div class="ttl">사내 와이파이는 어떻게 연결하나요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:48%"></span></div><span class="val">0.4819</span></div></td><td class=""><div class="faq">FAQ-105</div><div class="ttl">휴대폰을 바꿔서 OTP가 안 나와요</div><div class="cell"><div class="bar"><span class="fill on" style="width:30%"></span></div><span class="val">0.3040</span></div></td><td class=""><div class="faq">FAQ-104</div><div class="ttl">OTP는 어떻게 등록하나요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:30%"></span></div><span class="val">0.3002</span></div></td></tr><tr><td class="q">VPN이 뭐야?</td><td class="hit"><div class="faq">FAQ-206 · 정답</div><div class="ttl">VPN이 뭔가요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:51%"></span></div><span class="val">0.5093</span></div></td><td class=""><div class="faq">FAQ-203</div><div class="ttl">VPN이 자꾸 끊겨요</div><div class="cell"><div class="bar"><span class="fill on" style="width:47%"></span></div><span class="val">0.4687</span></div></td><td class=""><div class="faq">FAQ-202</div><div class="ttl">VPN 접속이 안 돼요</div><div class="cell"><div class="bar"><span class="fill on" style="width:45%"></span></div><span class="val">0.4527</span></div></td></tr><tr><td class="q">법인카드 한도가 얼마야?</td><td class=""><div class="faq">FAQ-105</div><div class="ttl">휴대폰을 바꿔서 OTP가 안 나와요</div><div class="cell"><div class="bar"><span class="fill on" style="width:22%"></span></div><span class="val">0.2226</span></div></td><td class=""><div class="faq">FAQ-104</div><div class="ttl">OTP는 어떻게 등록하나요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:22%"></span></div><span class="val">0.2195</span></div></td><td class=""><div class="faq">FAQ-101</div><div class="ttl">비밀번호를 잊어버렸어요</div><div class="cell"><div class="bar"><span class="fill on" style="width:22%"></span></div><span class="val">0.2153</span></div></td></tr><tr><td class="q">연차는 며칠이야?</td><td class=""><div class="faq">FAQ-305</div><div class="ttl">메신저 대화 기록은 얼마나 남나요?</div><div class="cell"><div class="bar"><span class="fill on" style="width:23%"></span></div><span class="val">0.2349</span></div></td><td class=""><div class="faq">FAQ-102</div><div class="ttl">계정이 잠겼어요</div><div class="cell"><div class="bar"><span class="fill on" style="width:22%"></span></div><span class="val">0.2181</span></div></td><td class=""><div class="faq">FAQ-504</div><div class="ttl">윈도우 업데이트 때문에 재부팅하라고 나와요</div><div class="cell"><div class="bar"><span class="fill on" style="width:21%"></span></div><span class="val">0.2122</span></div></td></tr></tbody>
+    </table></div>
+    <p class="note">1위 점수의 평균은 FAQ에 있는 질문이 0.579, 없는 질문이 0.229입니다.</p>
+  </section>
+
+  <section aria-labelledby="s3">
+    <h2 id="s3">눈여겨볼 것</h2>
+    <ul>
+      <li><b>"VPN 접속 주소가 뭐야?"는 검색이 실패했습니다.</b> 정답인 FAQ-201이 3위 안에 없었고(1위 FAQ-204 0.4498, 2위 FAQ-206 0.4497, 3위 FAQ-202 0.4340), 검색 켬 답은 3번 모두 "찾을 수 없습니다"였습니다. 검색이 틀리면 켬 점수도 0이 됩니다. 이 결과는 오늘 추가한 FAQ-206이 들어간 상태이고, 추가 전에는 어땠는지 측정하지 않았습니다.</li>
+      <li><b>"VPN이 뭐야?"는 끔도 켬도 100%입니다.</b> VPN의 일반적인 정의는 검색 없이도 맞게 답합니다. 켬은 FAQ-206을 근거로 답했습니다.</li>
+      <li><b>"연차는 며칠이야?"에서 검색 끔은 3번 모두 일반 상식으로 답했습니다.</b> 일반적인 연차 규정을 설명한 것이고(두 번은 근로기준법 기준이라고 밝힘) 회사 규정이 아닙니다. 켬은 3번 모두 "FAQ에서 찾을 수 없습니다"로 거절했습니다.</li>
+      <li><b>FAQ에 있는 질문과 없는 질문의 1위 점수 차이가 큽니다</b>(평균 0.579 대 0.229). 다만 질문 12개로는 기준선을 정하기 이릅니다.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="s4">
+    <h2 id="s4">채점 방법과 한계</h2>
+    <ul>
+      <li>답변 점수는 정답 사실(예: "6시 30분", "25MB")이 답에 들어 있는 비율을 글자 포함 여부로 자동 채점한 값입니다. 뜻이 맞아도 표현이 다르면 감점될 수 있습니다.</li>
+      <li>FAQ에 없는 질문은 "찾을 수 없다", "정보가 없다" 같은 표현이 있으면 거절로 판정했습니다. 검색 끔의 답은 아래 원문을 읽고 직접 판단하세요.</li>
+      <li>첫 실행 뒤에 채점 기준 두 개를 고쳤습니다. "헬프데스크 몇 시까지 해?"와 "비밀번호 몇 번 틀리면 계정이 잠겨?"에서 질문이 묻지 않은 사실(여는 시간, 잠기는 시간)을 정답 기준에서 뺐습니다. 결과를 본 뒤에 고친 것이고, 고치기 전 검색 켬의 평균은 83%, 고친 뒤는 90%입니다.</li>
+      <li>검색은 Qdrant를 열지 않고 메모리에서 같은 임베딩 모델과 코사인 유사도로 계산했습니다. 이전 Qdrant 점수(FAQ-201 0.5127)와 같은 값이 나오는 것은 확인했습니다. 검색 대상은 FAQ-206을 포함한 31개이고, 실제 벡터 DB에는 FAQ-206이 아직 반영되어 있지 않습니다.</li>
+      <li>질문 12개, 실행 3번뿐이라 작은 표본입니다. 모델의 답이 실행마다 달라질 수 있어서 같은 실험을 다시 하면 숫자가 조금 달라집니다.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="s5">
+    <h2 id="s5">답변 원문 (첫 번째 실행)</h2>
+    <details><summary>헬프데스크 몇 시까지 해?</summary><div class="ans"><h4><span class="sw on"></span>검색 켬</h4><p>헬프데스크는 평일 오후 6시 30분까지 운영합니다. 주말과 공휴일에는 운영하지 않습니다.</p><p class="src">sources: FAQ-001</p><h4><span class="sw off"></span>검색 끔</h4><p>어느 헬프데스크를 말씀하시나요? 학교나 회사, 서비스 이름을 알려주시면 운영 시간을 확인해 드릴게요.</p></div></details><details><summary>비밀번호 몇 번 틀리면 계정이 잠겨?</summary><div class="ans"><h4><span class="sw on"></span>검색 켬</h4><p>비밀번호를 5번 연속 틀리면 계정이 잠기며, 30분 후 자동으로 풀립니다.</p><p class="src">sources: FAQ-102</p><h4><span class="sw off"></span>검색 끔</h4><p>서비스마다 달라요. 보통 여러 번 연속으로 틀리면 잠시 로그인이 제한되거나 계정이 잠길 수 있지만, 횟수와 해제 방법은 서비스별로 다릅니다. 어떤 서비스인지 알려주시면 확인해 드릴게요.</p></div></details><details><summary>VPN 접속 주소가 뭐야?</summary><div class="ans"><h4><span class="sw on"></span>검색 켬</h4><p>FAQ에서 찾을 수 없습니다. 헬프데스크(내선 2580)로 문의해 주세요.</p><p class="src">sources: (비어 있음)</p><h4><span class="sw off"></span>검색 끔</h4><p>어떤 서비스나 기관의 VPN 접속 주소를 말씀하시는 건가요? 회사·학교 이름이나 VPN 서비스명을 알려주시면 확인을 도와드릴게요.</p></div></details><details><summary>VPN이 한참 쓰다 끊기는데 왜 그래?</summary><div class="ans"><h4><span class="sw on"></span>검색 켬</h4><p>VPN은 30분 동안 아무 작업이 없으면 자동으로 끊기며, 접속 후 10시간이 지나면 다시 로그인해야 합니다. 작업 중에도 끊긴다면 노트북 절전 모드를 끄고 무선 대신 유선 인터넷을 사용해 보세요.</p><p class="src">sources: FAQ-203</p><h4><span class="sw off"></span>검색 끔</h4><p>VPN이 한참 연결된 뒤 끊기는 건 보통 **네트워크가 잠시 끊기거나, VPN 서버·앱의 세션이 만료되는 경우**가 많습니다. 특히 아래 원인을 확인해 보세요.
+
+- **Wi‑Fi·모바일 데이터 불안정**: 공유기 재연결, 신호 약화, 네트워크 전환으로 VPN 터널이 끊길 수 있어요.
+- **절전·백그라운드 제한**: 휴대폰이나 노트북이 VPN 앱의 백그라운드 동작을 제한할 수 있습니다.
+- **VPN 서버 문제**: 서버 과부하, 점검, 장시간 연결 제한 또는 세션 만료가 원인일 수 있어요.
+- **VPN 프로토콜·방화벽 문제**: 특정 네트워크에서 VPN 트래픽을 차단하거나, 오래 유지된 연결을 끊을 수 있습니다.
+- **앱 또는 운영체제 문제**: 오래된 VPN 앱, 드라이버, 네트워크 설정이 영향을 줄 수 있어요.
+
+먼저 **다른 VPN 서버로 바꿔 보기**, **Wi‑Fi와 모바일 데이터에서 각각 시험하기**, **VPN 앱 업데이트**, **절전 예외에 VPN 앱 추가**를 해 보세요. 회사·학교 VPN이라면 관리자에게 연결 시간 제한이나 서버 상태를 문의하는 게 좋습니다.
+
+어떤 기기에서, 어떤 VPN을 쓰고, 대략 몇 시간 뒤 끊기는지 알려주시면 원인을 더 좁혀볼게요.</p></div></details><details><summary>해외 출장 가는데 VPN 쓰려면 뭐 해야 돼?</summary><div class="ans"><h4><span class="sw on"></span>검색 켬</h4><p>출국 3일 전까지 사내 포털에서 **IT 요청 &gt; 해외 접속 신청**을 하세요. 신청하지 않으면 해외 IP 접속이 차단될 수 있으며, 중국 등 일부 국가는 VPN 사용이 제한될 수 있으니 출장 전에 헬프데스크에 확인하세요.</p><p class="src">sources: FAQ-205</p><h4><span class="sw off"></span>검색 끔</h4><p>해외에서 VPN을 쓰려면 **출국 전에 서비스와 접속을 준비해 두는 것**이 가장 좋아요.
+
+1. **목적부터 확인하세요**
+   - 회사 업무용이면 회사 IT팀에 문의해 **회사 VPN**을 사용하세요. 개인 VPN으로 회사 시스템에 접속하면 보안 정책에 어긋날 수 있습니다.
+   - 개인용이면 신뢰할 수 있는 VPN 업체를 고르세요. 무료 VPN은 개인정보·보안·속도 면에서 주의가 필요합니다.
+
+2. **출국 전에 설치하고 테스트하세요**
+   - 휴대폰과 노트북에 공식 앱을 설치하고 계정에 로그인하세요.
+   - 자동 연결, 킬 스위치(연결이 끊기면 인터넷 차단), 앱별 VPN 설정을 확인하세요.
+   - 집이나 회사 Wi‑Fi, 모바일 데이터에서 접속이 잘 되는지 시험하고 복구 코드나 고객지원 정보를 보관하세요.
+
+3. **현지 네트워크에서도 확인하세요**
+   - 일부 국가·호텔·공항 Wi‑Fi는 VPN 연결을 제한할 수 있습니다. 출국 전에 목적지 국가의 VPN 관련 법률과 서비스 이용 가능 여부를 확인하세요.
+   - 연결이 안 되면 앱에서 서버를 바꾸거나, 회사 IT팀에 문의하세요. 제한을 우회하는 방법은 현지 법률과 회사 정책을 따라야 합니다.
+
+4. **보안에 유의하세요**
+   - VPN은 통신을 암호화하는 데 도움을 주지만 피싱, 악성 앱, 계정 탈취까지 막아 주지는 않습니다. 기기와 앱을 업데이트하고 다중 인증을 켜세요.
+   - 은행·업무 서비스가 접속 국가 변경을 감지해 로그인을 막을 수 있으니, 필요하면 출국 전에 해당 기관에 확인하세요.</p></div></details><details><summary>노트북 교체 주기가 어떻게 돼?</summary><div class="ans"><h4><span class="sw on"></span>검색 켬</h4><p>일반 직군은 4년, 개발 직군은 3년입니다. 주기 전이라도 수리가 어려운 고장이면 교체할 수 있습니다.</p><p class="src">sources: FAQ-401</p><h4><span class="sw off"></span>검색 끔</h4><p>보통 노트북 교체 주기는 **3~5년** 정도예요. 업무용으로 매일 많이 쓰거나 성능이 중요한 작업을 한다면 **3~4년**, 가벼운 용도로 쓰고 상태가 좋다면 **5년 이상**도 사용할 수 있습니다.
+
+연식보다 아래 증상이 있는지를 기준으로 판단하면 좋아요.
+
+- 배터리가 금방 닳거나 부풀어 오름
+- 자주 느려지거나 프로그램을 실행하기 어려움
+- 고장·수리 빈도가 늘어남
+- 보안 업데이트나 필요한 프로그램 지원이 끊김
+- 수리비가 새 노트북 가격에 비해 부담스러움
+
+참고로 배터리만 문제라면 배터리 교체로 더 쓸 수 있지만, **부푼 배터리는 안전을 위해 사용을 중단하고 점검**받으세요.</p></div></details><details><summary>메일 한 통에 첨부 몇 MB까지 돼?</summary><div class="ans"><h4><span class="sw on"></span>검색 켬</h4><p>메일 첨부는 한 통에 25MB까지 가능합니다. 더 큰 파일은 [대용량 첨부]를 이용하세요.</p><p class="src">sources: FAQ-302</p><h4><span class="sw off"></span>검색 끔</h4><p>서비스마다 달라요. 보통 **첨부파일 합계 20~25MB 정도**가 일반적입니다. 예를 들어 Gmail은 **25MB까지**이고, 넘으면 파일을 Google Drive 링크로 보내도록 안내합니다.
+
+다만 받는 쪽 메일 서비스의 제한이 더 낮을 수도 있고, 첨부 시 인코딩 때문에 실제 파일 크기보다 크게 계산될 수 있어요. 어떤 메일 서비스인지 알려주시면 정확한 한도를 말씀드릴게요.</p></div></details><details><summary>사내 메신저 대화는 얼마나 보관돼?</summary><div class="ans"><h4><span class="sw on"></span>검색 켬</h4><p>사내 메신저 대화는 서버에 1년 동안 보관된 뒤 자동으로 삭제됩니다. 오래 보관해야 하는 내용은 [대화 내보내기]로 저장하거나 사내 문서함에 옮겨 두세요.</p><p class="src">sources: FAQ-305</p><h4><span class="sw off"></span>검색 끔</h4><p>회사와 메신저 서비스 설정에 따라 달라요. 보통 **관리자가 정한 보관 기간**이나 **법적·보안 정책**에 따라 대화가 일정 기간 저장되며, 삭제한 메시지도 백업이나 감사 기록에 남을 수 있습니다.
+
+사용 중인 메신저가 무엇인지(예: Slack, Teams, 사내 자체 메신저) 알려주시면 보관 기간을 확인하는 방법을 안내해 드릴게요.</p></div></details><details><summary>개인 핸드폰은 어떤 와이파이에 연결해?</summary><div class="ans"><h4><span class="sw on"></span>검색 켬</h4><p>개인 핸드폰은 &#x27;ALAB-CORP&#x27;에 연결할 수 없으며, &#x27;ALAB-GUEST&#x27;를 사용해야 합니다.</p><p class="src">sources: FAQ-602</p><h4><span class="sw off"></span>검색 끔</h4><p>회사에서 지급한 개인 업무용 핸드폰이라면 **회사 게스트 Wi‑Fi**에 연결하는 게 좋아요. 업무용 내부망이 꼭 필요하다면 IT 담당자에게 안내받은 **직원용 Wi‑Fi**를 사용하세요.  
+
+개인 핸드폰이라면 보통 **게스트 Wi‑Fi**를 사용하고, 비밀번호나 연결 방법은 회사 IT 담당자에게 확인하세요.</p></div></details><details><summary>VPN이 뭐야?</summary><div class="ans"><h4><span class="sw on"></span>검색 켬</h4><p>VPN(가상사설망)은 집이나 출장지 등 회사 밖에서도 사내 시스템에 안전하게 접속할 수 있게 해 주는 연결 방식입니다.</p><p class="src">sources: FAQ-206</p><h4><span class="sw off"></span>검색 끔</h4><p>VPN은 **Virtual Private Network(가상 사설망)**의 줄임말이에요. 인터넷에 접속할 때 기기와 VPN 서버 사이에 암호화된 연결을 만들어, 통신 내용을 보호하고 접속 위치를 VPN 서버가 있는 곳처럼 보이게 해 줍니다.
+
+주로 공용 와이파이에서 보안을 높이거나, 회사 내부망에 안전하게 접속할 때 사용해요. 다만 VPN을 쓴다고 완전히 익명화되는 것은 아니며, VPN 업체는 사용자의 접속 정보를 볼 수 있을 수 있으니 신뢰할 수 있는 서비스를 고르는 게 중요합니다.</p></div></details><details><summary>법인카드 한도가 얼마야?</summary><div class="ans"><h4><span class="sw on"></span>검색 켬</h4><p>FAQ에서 찾을 수 없습니다. 헬프데스크(내선 2580)로 문의해 주세요.</p><p class="src">sources: (비어 있음)</p><h4><span class="sw off"></span>검색 끔</h4><p>현재 확인할 수 있는 법인카드 정보가 없어 한도를 알려드리기 어렵습니다. 카드사 앱이나 관리자에게 확인해 주세요.</p></div></details><details><summary>연차는 며칠이야?</summary><div class="ans"><h4><span class="sw on"></span>검색 켬</h4><p>FAQ에서 찾을 수 없습니다. 헬프데스크(내선 2580)로 문의해 주세요.</p><p class="src">sources: (비어 있음)</p><h4><span class="sw off"></span>검색 끔</h4><p>연차휴가는 근속기간과 출근율에 따라 달라요.
+
+- **입사 후 1년 미만**: 한 달 개근할 때마다 1일씩, 최대 **11일**
+- **1년간 출근율 80% 이상**: 다음 해에 **15일**
+- **3년 이상 근속**: 2년마다 1일씩 추가되며, 최대 **25일**
+
+입사일과 근속기간을 알려주시면 올해 연차가 며칠인지 계산해 드릴게요.</p></div></details>
+  </section>
+</main>
+</body>
+</html>
